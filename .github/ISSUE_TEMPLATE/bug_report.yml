@@ -1,0 +1,47 @@
+name: Bug report
+description: Report a problem with setup-agore
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. For security vulnerabilities, use the [private vulnerability report](https://github.com/agore-dev/setup-agore/security/advisories/new) instead of a public issue.
+  - type: input
+    id: version
+    attributes:
+      label: Action version
+      description: The setup-agore version, tag, or commit SHA you are using.
+      placeholder: agore-dev/setup-agore@v0 (0.1.0)
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      description: Runner (GitHub-hosted or self-hosted), OS, architecture, and Node version.
+      placeholder: ubuntu-latest / linux-x64 / Node 24
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the relevant workflow steps and agore.yaml (redact secrets and tokens).
+      placeholder: |
+        1. Add `uses: agore-dev/setup-agore@v0` with ...
+        2. Run `agore skill lint --strict`
+        3. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual behavior
+      description: What did you expect to happen, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs and related files
+      description: Action logs (with debug logging enabled if possible), outputs, or configuration snippets. Redact secrets.

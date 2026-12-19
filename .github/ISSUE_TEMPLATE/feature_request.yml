@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest a new capability or improvement for setup-agore
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Use case and problem
+      description: What problem are you trying to solve? How do you work around it today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the expected behavior, ideally with an example workflow snippet or agore.yaml.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any other approaches or existing tools you have considered.
+  - type: checkboxes
+    id: scope
+    attributes:
+      label: Checklist
+      options:
+        - label: I have searched existing issues and documentation and this is not already supported.
+          required: true

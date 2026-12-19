@@ -28,6 +28,19 @@
           "message": 5
         }
       ]
+    },
+    {
+      "owner": "agore-skill",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^\\s*\\u2502\\s*[^\\u2502]*?\\s*\\u2502\\s*([A-Za-z][A-Za-z0-9_]*-[0-9]+)\\s*\\u2502\\s*(Error|Warning|Info|Note)\\s*\\u2502\\s*([^\\u2502]+?)\\s*\\u2502\\s*([^\\u2502]+?)\\s*\\u2502\\s*$",
+          "code": 1,
+          "severity": 2,
+          "file": 3,
+          "message": 4
+        }
+      ]
     }
   ]
 }

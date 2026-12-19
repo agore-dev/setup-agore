@@ -78192,12 +78192,22 @@ function parseRetryAfterHeader(value) {
   if (Number.isFinite(date)) return Math.max(0, date - Date.now());
   return void 0;
 }
+var REDIRECT_STATUSES = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
+var FALLBACK_STATUSES = /* @__PURE__ */ new Set([401, 403, 404]);
+var MAX_REDIRECTS = 5;
+function downloadHttpError(asset, response) {
+  return new HttpError(
+    response.status,
+    `Failed to download ${asset.name}: HTTP ${response.status} ${response.statusText}`,
+    parseRetryAfterHeader(response.headers.get("retry-after"))
+  );
+}
 var GitHubReleaseClient = class {
   octokit;
   token;
   constructor(token) {
-    this.token = token;
-    this.octokit = getOctokit(token);
+    this.token = token.trim();
+    this.octokit = this.token ? getOctokit(this.token) : new GitHub();
   }
   async listReleases(owner, repo) {
     return withRetry(async () => {
@@ -78219,28 +78229,71 @@ var GitHubReleaseClient = class {
       }));
     });
   }
-  async downloadAsset(asset) {
-    const url2 = asset.url ?? asset.browser_download_url;
+  async downloadPublicAsset(asset, url2) {
     return withRetry(async () => {
-      const headers = {
-        "User-Agent": "setup-agore",
-        Accept: "application/octet-stream",
-        "X-GitHub-Api-Version": "2022-11-28"
-      };
-      if (this.token) {
-        headers.Authorization = `Bearer ${this.token}`;
-      }
-      const response = await fetch(url2, { headers, redirect: "follow" });
-      if (!response.ok) {
-        const retryAfter = parseRetryAfterHeader(response.headers.get("retry-after"));
-        throw new HttpError(
-          response.status,
-          `Failed to download ${asset.name}: HTTP ${response.status} ${response.statusText}`,
-          retryAfter
-        );
-      }
+      const response = await fetch(url2, {
+        headers: {
+          "User-Agent": "setup-agore",
+          Accept: "application/octet-stream"
+        },
+        redirect: "follow"
+      });
+      if (!response.ok) throw downloadHttpError(asset, response);
       return Buffer.from(await response.arrayBuffer());
     });
+  }
+  async downloadApiAsset(asset, url2) {
+    return withRetry(async () => {
+      let currentUrl = url2;
+      let response = await fetch(currentUrl, {
+        headers: {
+          "User-Agent": "setup-agore",
+          Accept: "application/octet-stream",
+          "X-GitHub-Api-Version": "2022-11-28",
+          Authorization: `Bearer ${this.token}`
+        },
+        redirect: "manual"
+      });
+      let redirects = 0;
+      while (REDIRECT_STATUSES.has(response.status)) {
+        const location = response.headers.get("location");
+        await response.body?.cancel();
+        if (!location) throw downloadHttpError(asset, response);
+        if (++redirects > MAX_REDIRECTS) {
+          throw new Error(`Failed to download ${asset.name}: too many redirects.`);
+        }
+        currentUrl = new URL(location, currentUrl).toString();
+        response = await fetch(currentUrl, {
+          headers: {
+            "User-Agent": "setup-agore",
+            Accept: "application/octet-stream"
+          },
+          redirect: "manual"
+        });
+      }
+      if (!response.ok) throw downloadHttpError(asset, response);
+      return Buffer.from(await response.arrayBuffer());
+    });
+  }
+  async downloadAsset(asset) {
+    const browserUrl = asset.browser_download_url?.trim();
+    let publicError;
+    if (browserUrl) {
+      try {
+        return await this.downloadPublicAsset(asset, browserUrl);
+      } catch (error2) {
+        publicError = error2;
+        const status = errorStatus(error2);
+        if (status === void 0 || !FALLBACK_STATUSES.has(status)) throw error2;
+      }
+    }
+    if (this.token && asset.url) {
+      return this.downloadApiAsset(asset, asset.url);
+    }
+    if (publicError) throw publicError;
+    throw new Error(
+      `Failed to download ${asset.name}: release asset has no browser_download_url and no API fallback is available.`
+    );
   }
 };
 

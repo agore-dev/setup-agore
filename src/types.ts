@@ -1,6 +1,6 @@
 export interface ReleaseAsset {
   name: string;
-  browser_download_url: string;
+  browser_download_url?: string;
   url?: string;
   size?: number;
 }

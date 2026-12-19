@@ -1,10 +1,19 @@
 # Setup Agore
 
+<p align="center">
+  <a href="https://github.com/agore-dev/setup-agore/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/agore-dev/setup-agore/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://github.com/agore-dev/setup-agore/releases"><img alt="Release" src="https://img.shields.io/github/v/release/agore-dev/setup-agore"></a>
+  <a href="https://github.com/agore-dev/setup-agore/blob/main/LICENSE"><img alt="License" src="https://img.shields.io/github/license/agore-dev/setup-agore"></a>
+  <a href="https://github.com/agore-dev/setup-agore/actions/workflows/codeql.yml"><img alt="CodeQL" src="https://github.com/agore-dev/setup-agore/actions/workflows/codeql.yml/badge.svg"></a>
+</p>
+
+<p align="center"><a href="./README.md">English</a> · <a href="./README.zh-CN.md">简体中文</a></p>
+
 GitHub Action that installs the [Agore](https://github.com/agore-dev/agore) CLI and its plugins, with SHA-256 verification, deterministic caching, and a problem matcher for `agore skill lint` annotations.
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: agore-dev/setup-agore@v1
+- uses: agore-dev/setup-agore@v0
   with:
     version: latest
     plugins: |
@@ -12,6 +21,8 @@ GitHub Action that installs the [Agore](https://github.com/agore-dev/agore) CLI 
       eval
 - run: agore skill lint --strict
 ```
+
+`@v0` tracks the latest `0.x` release and is updated automatically by the release workflow. For stricter supply-chain policies such as OpenSSF Scorecard, pin the action to a full commit SHA (for example `agore-dev/setup-agore@<full-sha> # v0.1.0`) and let Dependabot keep the pin current.
 
 The action is a standalone TypeScript bundle (`dist/index.js` + `dist/post.js`), so it needs no build step or runtime `node_modules` in consuming repositories.
 
@@ -24,7 +35,7 @@ The action is a standalone TypeScript bundle (`dist/index.js` + `dist/post.js`),
 | `version` | `latest` | Version of the `agore` CLI to install. Accepts `latest`, `1`, `0.4`, `0.4.2`, and tolerates a leading `v` (`v0.4.2`). |
 | `plugins` | `""` | Comma-separated or multiline list of plugins to install. Supports `name`, `name@version`, leading `- ` list markers, `#` comments, and the special value `none` to skip all plugins. When empty, plugins listed under `plugins:` in `config` are installed. |
 | `config` | `agore.yaml` | Path to `agore.yaml`, used as the plugin fallback when `plugins` is empty and for version inheritance when a plugin in `plugins` has no version constraint. Unknown fields such as `skill:` and `eval:` are ignored. |
-| `github-token` | `${{ github.token }}` | Token used for GitHub Releases API requests to avoid rate limits (and to read private repositories). |
+| `github-token` | `${{ github.token }}` | Token used for GitHub Releases API requests to avoid rate limits and to read private repositories. Leave it empty to use an unauthenticated client for public repositories. Public release assets are always downloaded without an `Authorization` header. |
 | `cache` | `true` | Cache downloaded `agore` and plugin binaries with `@actions/cache`. |
 | `problem-matcher` | `true` | Register the bundled problem matcher for `agore skill lint` diagnostics. The action's post step removes it when the job finishes. |
 
@@ -44,14 +55,14 @@ GitHub Actions inputs are strings, so `plugins` accepts comma-separated and/or m
 
 ```yaml
 # Comma-separated
-- uses: agore-dev/setup-agore@v1
+- uses: agore-dev/setup-agore@v0
   with:
     plugins: skill, eval
 ```
 
 ```yaml
 # Multiline with pinned versions
-- uses: agore-dev/setup-agore@v1
+- uses: agore-dev/setup-agore@v0
   with:
     plugins: |
       skill
@@ -60,7 +71,7 @@ GitHub Actions inputs are strings, so `plugins` accepts comma-separated and/or m
 
 ```yaml
 # List markers and comments are stripped for convenience
-- uses: agore-dev/setup-agore@v1
+- uses: agore-dev/setup-agore@v0
   with:
     plugins: |
       # installed in one step
@@ -72,38 +83,52 @@ GitHub Actions inputs are strings, so `plugins` accepts comma-separated and/or m
 - Use `plugins: none` to install only `agore`, even when `agore.yaml` lists plugins.
 - Omit `plugins` (or leave it empty) to install the plugins listed under `plugins:` in `agore.yaml`.
 - A plugin in `plugins` without a version constraint inherits a pin from `agore.yaml` if present:
-  `plugins: skill` with `skill: "0.4"` in `agore.yaml` installs `agore-skill@0.4`; otherwise it resolves `latest`.
+  `plugins: skill` with `- skill@0.4` in `agore.yaml` installs `agore-skill@0.4`; otherwise it resolves `latest`.
 - Official short names:
-  - `skill` → `agore-dev/agore-skill` (binary `agore-skill`)
-  - `eval` → `agore-dev/agore-eval` (binary `agore-eval`)
+  - `skill` -> `agore-dev/agore-skill` (binary `agore-skill`)
+  - `eval` -> `agore-dev/agore-eval` (binary `agore-eval`)
 - Third-party plugins use `<owner>/<repo>` specs, for example `acme/agore-foo@1`.
 
 ### `agore.yaml`
 
+The canonical `agore` CLI format declares `plugins:` as an ordered list of plugin specifications. This is the primary format written by `agore plugin add` and read by `agore plugin sync`:
+
 ```yaml
 version: 1
 
-# Unknown fields are ignored by this action.
 project:
   name: my-skills
 
+workspace:
+  base: main
+
+plugins:
+  - skill@0.4
+  - eval@0.2
+  # - acme/agore-foo@1
+
+# Owned by agore-skill and ignored by this action.
 skill:
   lint:
     strict: true
 
+# Owned by agore-eval and ignored by this action.
+eval:
+  model: mock
+```
+
+The flow-style list `plugins: [skill, eval]` (or `plugins: [skill@0.4, eval@0.2]`) is equivalent YAML and also works. Each entry may be `name` or `name@version`, with `latest` as the default constraint when no version is given.
+
+For backward compatibility, this action also accepts a mapping form for `plugins:`:
+
+```yaml
 plugins:
   skill: "0.4"
   eval: "0.2"
   # acme/agore-foo: "1"
 ```
 
-`plugins:` may also be a list of `name@version` strings:
-
-```yaml
-plugins:
-  - skill@0.4
-  - eval
-```
+Prefer the list form: the `agore` CLI only reads and writes the list syntax, while the mapping form remains an accepted alternative in this action.
 
 If `agore.yaml` does not exist or has no `plugins:` field, the action logs an informational message and installs only `agore`. Missing `config` is not an error.
 
@@ -131,6 +156,8 @@ The action matches release assets dynamically for Linux, macOS, and Windows on `
 - `agore-skill_0.4.2_Windows_x86_64.zip`
 
 `.tar.gz`/`.tgz` and `.zip` archives are supported. Every release download is verified against the release's `checksums.txt` before extraction. If `checksums.txt` is missing, the archive entry is missing, or the SHA-256 differs, the action fails closed and never extracts the archive.
+
+Asset downloads are public-first: the action tries `browser_download_url` without an `Authorization` header, so public releases download directly without consuming GitHub REST API rate limits. If `browser_download_url` is absent or returns HTTP 401, 403, or 404 and a token plus the API asset URL are available, the action falls back to the API asset URL with `Accept: application/octet-stream` and `Authorization: Bearer <token>`. Redirects are followed manually without forwarding the `Authorization` header to the redirected host.
 
 ## Installation layout and `PATH`
 
@@ -166,14 +193,20 @@ When `cache: true`:
 
 ## Problem matcher
 
-With `problem-matcher: true` (the default), the action registers `matchers/agore-skill.json`, which turns `agore skill lint` diagnostic lines into workflow annotations:
+With `problem-matcher: true` (the default), the action registers `matchers/agore-skill.json`, which turns `agore skill lint` diagnostics into workflow annotations. It understands both line-oriented diagnostics and the real rounded Unicode table that `agore-skill lint` prints in non-TTY CI logs.
+
+Line-oriented diagnostics:
 
 ```text
 <file>:<line>:<col>: <severity> <CODE>: <message>
 <file>:<line>: <severity> <CODE>: <message>
 ```
 
-For example, `SKILL.md:12:5: error SPEC-001: bad frontmatter` becomes an error annotation on `SKILL.md` at line 12, column 5, with code `SPEC-001`. The action's `post` script emits `::remove-matcher owner=agore-skill::` to clean up at the end of the job.
+For example, `SKILL.md:12:5: error SPEC-001: bad frontmatter` becomes an error annotation on `SKILL.md` at line 12, column 5, with code `SPEC-001`.
+
+Table rows use the columns `Skill`, `Rule`, `Severity`, `File`, and `Message`. For example, a row containing `demo-skill`, `SPEC-001`, `Error`, `skills/demo-skill/SKILL.md`, and `missing description` becomes an error annotation on `skills/demo-skill/SKILL.md` with code `SPEC-001` and message `missing description`. Table rows do not carry a line number, so they produce file-level annotations.
+
+The action's `post` script emits `::remove-matcher owner=agore-skill::` to clean up at the end of the job.
 
 ## Example: `agore skill` CI
 
@@ -196,7 +229,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      - uses: agore-dev/setup-agore@v1
+      - uses: agore-dev/setup-agore@v0
         with:
           version: "0.2"
           plugins: skill
@@ -238,7 +271,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: agore-dev/setup-agore@v1
+      - uses: agore-dev/setup-agore@v0
         with:
           version: latest
           plugins: eval@0.2
@@ -250,7 +283,7 @@ jobs:
       - name: Upload SARIF
         if: always()
         continue-on-error: true
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: agore-eval.sarif
 
@@ -302,7 +335,7 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           path: artifact/runs
 
-      - uses: agore-dev/setup-agore@v1
+      - uses: agore-dev/setup-agore@v0
         with:
           version: latest
           plugins: eval@0.2
@@ -318,7 +351,7 @@ jobs:
         run: agore eval ci comment --runs-dir artifact/runs
 ```
 
-The PR workflow never receives write permissions or secrets. The `workflow_run` workflow checks out the trusted default branch, downloads the artifact produced by the PR run, and uses `GITHUB_TOKEN` only for the Agore gate check and PR comment.
+The PR workflow never receives write permissions or secrets. The `workflow_run` workflow checks out the trusted default branch, downloads the artifact produced by the PR run, and uses `GITHUB_TOKEN` only for the Agore gate check and PR comment. Keep `--out` (`runs`) in the eval workflow and `--runs-dir` (`artifact/runs`) in the report workflow consistent with the uploaded artifact path.
 
 ## Development
 
@@ -334,7 +367,27 @@ npm run check       # verifies committed dist/ matches a fresh build
 npm run all         # lint + typecheck + test + check
 ```
 
-`dist/index.js` and `dist/post.js` are committed because GitHub Actions executes the bundled files directly. CI fails if `npm run build` produces a diff in `dist/`.
+`dist/index.js` and `dist/post.js` are committed because GitHub Actions executes the bundled files directly. CI fails if `npm run build` produces a diff in `dist/`. See [CONTRIBUTING.md](CONTRIBUTING.md) for local tooling, commit conventions, and the pull request checklist.
+
+## Releases
+
+Pushing a semantic version tag matching `v*.*.*` runs [`.github/workflows/release.yml`](.github/workflows/release.yml):
+
+1. Verifies the committed bundles with `npm ci && npm run check`.
+2. Creates a GitHub Release with auto-generated release notes.
+3. Moves the matching major version tag (for example `v0` for `v0.1.0`, `v1` for `v1.2.3`) to the released commit.
+
+## Contributing
+
+Contributions are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); all pull requests must pass `npm run all` and keep the committed `dist/` bundles in sync.
+
+## Security
+
+Report vulnerabilities through GitHub private security advisories, never as public issues: see [SECURITY.md](SECURITY.md).
+
+## Changelog
+
+All notable changes are documented in [CHANGELOG.md](CHANGELOG.md) (Keep a Changelog format).
 
 ## License
 

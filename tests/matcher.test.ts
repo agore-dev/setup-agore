@@ -6,7 +6,7 @@ import { getMatcherPath } from '../src/matcher';
 interface MatcherPattern {
   regexp: string;
   file: number;
-  line: number;
+  line?: number;
   column?: number;
   severity?: number;
   code?: number;
@@ -32,7 +32,7 @@ function matchLine(line: string) {
       return {
         owner: matcher.owner,
         file: match[pattern.file],
-        line: match[pattern.line],
+        line: pattern.line === undefined ? undefined : match[pattern.line],
         column: pattern.column === undefined ? undefined : match[pattern.column],
         severity: pattern.severity === undefined ? undefined : match[pattern.severity],
         code: pattern.code === undefined ? undefined : match[pattern.code],
@@ -90,8 +90,58 @@ describe('agore-skill problem matcher', () => {
     });
   });
 
+  it('matches real agore-skill lint rounded table rows', () => {
+    // Actual non-TTY output pads each cell and places the border directly
+    // against the content: `\u2502demo-skill\u2502SPEC-003\u2502Error   \u2502...\u2502`.
+    const row =
+      '\u2502demo-skill\u2502SPEC-001\u2502Error   \u2502skills/demo-skill/SKILL.md\u2502missing description' +
+      ' '.repeat(40) +
+      '\u2502';
+    expect(matchLine(row)).toEqual({
+      owner: 'agore-skill',
+      file: 'skills/demo-skill/SKILL.md',
+      line: undefined,
+      column: undefined,
+      severity: 'Error',
+      code: 'SPEC-001',
+      message: 'missing description',
+    });
+  });
+
+  it('matches table rows with optional spaces around cells', () => {
+    const row = '\u2502 demo-skill \u2502 SPEC-001 \u2502 Error \u2502 skills/demo-skill/SKILL.md \u2502 missing description \u2502';
+    expect(matchLine(row)).toEqual({
+      owner: 'agore-skill',
+      file: 'skills/demo-skill/SKILL.md',
+      line: undefined,
+      column: undefined,
+      severity: 'Error',
+      code: 'SPEC-001',
+      message: 'missing description',
+    });
+
+    const warningRow =
+      '\u2502demo-skill\u2502TRIG-001\u2502Warning \u2502SKILL.md\u2502description should clearly state trigger conditions\u2502';
+    expect(matchLine(warningRow)).toEqual({
+      owner: 'agore-skill',
+      file: 'SKILL.md',
+      line: undefined,
+      column: undefined,
+      severity: 'Warning',
+      code: 'TRIG-001',
+      message: 'description should clearly state trigger conditions',
+    });
+  });
+
+  it('does not match table headers, borders, or summaries', () => {
+    const border = `\u256d${'\u2500'.repeat(10)}\u252c${'\u2500'.repeat(8)}\u256e`;
+    expect(matchLine(border)).toBeUndefined();
+    expect(matchLine('\u2502Skill \u2502Rule \u2502Severity\u2502File \u2502Message \u2502')).toBeUndefined();
+    expect(matchLine('1 error(s), 1 warning(s)')).toBeUndefined();
+  });
+
   it('does not match unrelated output', () => {
-    expect(matchLine('✓ No lint issues found.')).toBeUndefined();
+    expect(matchLine('\u2713 No lint issues found.')).toBeUndefined();
     expect(matchLine('SKILL.md:12:5: debug SPEC-001: ignored')).toBeUndefined();
   });
 });

@@ -1,4 +1,5 @@
 import { getOctokit } from '@actions/github';
+import { GitHub } from '@actions/github/lib/utils';
 import type { Release, ReleaseAsset, ReleaseClient } from './types';
 
 export interface RetryOptions {
@@ -108,17 +109,34 @@ function parseRetryAfterHeader(value: string | null): number | undefined {
   return undefined;
 }
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const FALLBACK_STATUSES = new Set([401, 403, 404]);
+const MAX_REDIRECTS = 5;
+
+function downloadHttpError(asset: ReleaseAsset, response: Response): HttpError {
+  return new HttpError(
+    response.status,
+    `Failed to download ${asset.name}: HTTP ${response.status} ${response.statusText}`,
+    parseRetryAfterHeader(response.headers.get('retry-after')),
+  );
+}
+
 /**
  * GitHub Releases API client built on `@actions/github` for release metadata
  * and native `fetch` with retries for release asset downloads.
+ *
+ * Public release assets are downloaded from `browser_download_url` without an
+ * `Authorization` header, so they do not consume GitHub REST API rate limits.
+ * Private repository assets fall back to the API asset URL with the token and
+ * follow redirects without forwarding the `Authorization` header.
  */
 export class GitHubReleaseClient implements ReleaseClient {
   private readonly octokit: ReturnType<typeof getOctokit>;
   private readonly token: string;
 
   constructor(token: string) {
-    this.token = token;
-    this.octokit = getOctokit(token);
+    this.token = token.trim();
+    this.octokit = this.token ? getOctokit(this.token) : new GitHub();
   }
 
   async listReleases(owner: string, repo: string): Promise<Release[]> {
@@ -142,27 +160,75 @@ export class GitHubReleaseClient implements ReleaseClient {
     });
   }
 
-  async downloadAsset(asset: ReleaseAsset): Promise<Buffer> {
-    const url = asset.url ?? asset.browser_download_url;
+  private async downloadPublicAsset(asset: ReleaseAsset, url: string): Promise<Buffer> {
     return withRetry(async () => {
-      const headers: Record<string, string> = {
-        'User-Agent': 'setup-agore',
-        Accept: 'application/octet-stream',
-        'X-GitHub-Api-Version': '2022-11-28',
-      };
-      if (this.token) {
-        headers.Authorization = `Bearer ${this.token}`;
-      }
-      const response = await fetch(url, { headers, redirect: 'follow' });
-      if (!response.ok) {
-        const retryAfter = parseRetryAfterHeader(response.headers.get('retry-after'));
-        throw new HttpError(
-          response.status,
-          `Failed to download ${asset.name}: HTTP ${response.status} ${response.statusText}`,
-          retryAfter,
-        );
-      }
+      const response = await fetch(url, {
+        headers: {
+          'User-Agent': 'setup-agore',
+          Accept: 'application/octet-stream',
+        },
+        redirect: 'follow',
+      });
+      if (!response.ok) throw downloadHttpError(asset, response);
       return Buffer.from(await response.arrayBuffer());
     });
+  }
+
+  private async downloadApiAsset(asset: ReleaseAsset, url: string): Promise<Buffer> {
+    return withRetry(async () => {
+      let currentUrl = url;
+      let response = await fetch(currentUrl, {
+        headers: {
+          'User-Agent': 'setup-agore',
+          Accept: 'application/octet-stream',
+          'X-GitHub-Api-Version': '2022-11-28',
+          Authorization: `Bearer ${this.token}`,
+        },
+        redirect: 'manual',
+      });
+
+      let redirects = 0;
+      while (REDIRECT_STATUSES.has(response.status)) {
+        const location = response.headers.get('location');
+        await response.body?.cancel();
+        if (!location) throw downloadHttpError(asset, response);
+        if (++redirects > MAX_REDIRECTS) {
+          throw new Error(`Failed to download ${asset.name}: too many redirects.`);
+        }
+        currentUrl = new URL(location, currentUrl).toString();
+        response = await fetch(currentUrl, {
+          headers: {
+            'User-Agent': 'setup-agore',
+            Accept: 'application/octet-stream',
+          },
+          redirect: 'manual',
+        });
+      }
+
+      if (!response.ok) throw downloadHttpError(asset, response);
+      return Buffer.from(await response.arrayBuffer());
+    });
+  }
+
+  async downloadAsset(asset: ReleaseAsset): Promise<Buffer> {
+    const browserUrl = asset.browser_download_url?.trim();
+    let publicError: unknown;
+    if (browserUrl) {
+      try {
+        return await this.downloadPublicAsset(asset, browserUrl);
+      } catch (error) {
+        publicError = error;
+        const status = errorStatus(error);
+        if (status === undefined || !FALLBACK_STATUSES.has(status)) throw error;
+      }
+    }
+
+    if (this.token && asset.url) {
+      return this.downloadApiAsset(asset, asset.url);
+    }
+    if (publicError) throw publicError;
+    throw new Error(
+      `Failed to download ${asset.name}: release asset has no browser_download_url and no API fallback is available.`,
+    );
   }
 }
