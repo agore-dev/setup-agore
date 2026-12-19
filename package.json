@@ -1,0 +1,38 @@
+{
+  "name": "setup-agore",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GitHub Action to install the Agore CLI and its plugins",
+  "license": "Apache-2.0",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "check": "node scripts/build.mjs --check",
+    "all": "npm run lint && npm run typecheck && npm test && npm run check"
+  },
+  "dependencies": {
+    "@actions/cache": "^6.3.0",
+    "@actions/core": "^3.0.1",
+    "@actions/exec": "^3.0.0",
+    "@actions/github": "^9.1.1",
+    "@actions/tool-cache": "^4.0.0",
+    "js-yaml": "^5.6.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

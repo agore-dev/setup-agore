@@ -1,0 +1,341 @@
+# Setup Agore
+
+GitHub Action that installs the [Agore](https://github.com/agore-dev/agore) CLI and its plugins, with SHA-256 verification, deterministic caching, and a problem matcher for `agore skill lint` annotations.
+
+```yaml
+- uses: actions/checkout@v4
+- uses: agore-dev/setup-agore@v1
+  with:
+    version: latest
+    plugins: |
+      skill
+      eval
+- run: agore skill lint --strict
+```
+
+The action is a standalone TypeScript bundle (`dist/index.js` + `dist/post.js`), so it needs no build step or runtime `node_modules` in consuming repositories.
+
+> **Runtime:** `action.yml` uses `using: node24`. GitHub-hosted runners support Node 24 out of the box; self-hosted runners must run an Actions runner release with Node 24 support.
+
+## Inputs
+
+| Input | Default | Description |
+| --- | --- | --- |
+| `version` | `latest` | Version of the `agore` CLI to install. Accepts `latest`, `1`, `0.4`, `0.4.2`, and tolerates a leading `v` (`v0.4.2`). |
+| `plugins` | `""` | Comma-separated or multiline list of plugins to install. Supports `name`, `name@version`, leading `- ` list markers, `#` comments, and the special value `none` to skip all plugins. When empty, plugins listed under `plugins:` in `config` are installed. |
+| `config` | `agore.yaml` | Path to `agore.yaml`, used as the plugin fallback when `plugins` is empty and for version inheritance when a plugin in `plugins` has no version constraint. Unknown fields such as `skill:` and `eval:` are ignored. |
+| `github-token` | `${{ github.token }}` | Token used for GitHub Releases API requests to avoid rate limits (and to read private repositories). |
+| `cache` | `true` | Cache downloaded `agore` and plugin binaries with `@actions/cache`. |
+| `problem-matcher` | `true` | Register the bundled problem matcher for `agore skill lint` diagnostics. The action's post step removes it when the job finishes. |
+
+## Outputs
+
+| Output | Description |
+| --- | --- |
+| `version` | Resolved exact `agore` version installed, without a leading `v` (for example `0.2.0`). |
+| `plugins` | JSON object of resolved plugin versions, for example `{"eval":"0.2.1","skill":"0.4.2"}`. |
+| `cache-hit` | `true` when the plugin cache was restored, otherwise `false`. |
+
+All outputs, logs, and cache keys use canonical no-`v` versions.
+
+## Plugin input syntax
+
+GitHub Actions inputs are strings, so `plugins` accepts comma-separated and/or multiline values:
+
+```yaml
+# Comma-separated
+- uses: agore-dev/setup-agore@v1
+  with:
+    plugins: skill, eval
+```
+
+```yaml
+# Multiline with pinned versions
+- uses: agore-dev/setup-agore@v1
+  with:
+    plugins: |
+      skill
+      eval@0.2
+```
+
+```yaml
+# List markers and comments are stripped for convenience
+- uses: agore-dev/setup-agore@v1
+  with:
+    plugins: |
+      # installed in one step
+      - skill        # lints and packages skills
+      - eval@0.2.1   # evaluates agents, models, skills and MCPs
+```
+
+- Duplicate plugins are installed once; the last constraint wins.
+- Use `plugins: none` to install only `agore`, even when `agore.yaml` lists plugins.
+- Omit `plugins` (or leave it empty) to install the plugins listed under `plugins:` in `agore.yaml`.
+- A plugin in `plugins` without a version constraint inherits a pin from `agore.yaml` if present:
+  `plugins: skill` with `skill: "0.4"` in `agore.yaml` installs `agore-skill@0.4`; otherwise it resolves `latest`.
+- Official short names:
+  - `skill` → `agore-dev/agore-skill` (binary `agore-skill`)
+  - `eval` → `agore-dev/agore-eval` (binary `agore-eval`)
+- Third-party plugins use `<owner>/<repo>` specs, for example `acme/agore-foo@1`.
+
+### `agore.yaml`
+
+```yaml
+version: 1
+
+# Unknown fields are ignored by this action.
+project:
+  name: my-skills
+
+skill:
+  lint:
+    strict: true
+
+plugins:
+  skill: "0.4"
+  eval: "0.2"
+  # acme/agore-foo: "1"
+```
+
+`plugins:` may also be a list of `name@version` strings:
+
+```yaml
+plugins:
+  - skill@0.4
+  - eval
+```
+
+If `agore.yaml` does not exist or has no `plugins:` field, the action logs an informational message and installs only `agore`. Missing `config` is not an error.
+
+## Version resolution
+
+Requested versions are resolved against the repository's GitHub Releases, matching tags with or without a leading `v` (`v0.4.2` or `0.4.2`):
+
+| Constraint | Resolution |
+| --- | --- |
+| empty / `latest` | Highest stable release |
+| `1` | Highest `1.x.x` stable release |
+| `0.4` | Highest `0.4.x` stable release |
+| `0.4.2` | Exact `0.4.2` release |
+| `0.4.0-rc.1` | Exact prerelease release |
+
+Drafts are always ignored. Prereleases are ignored unless an exact prerelease version is requested.
+
+## Release assets and SHA-256 verification
+
+The action matches release assets dynamically for Linux, macOS, and Windows on `x64`/`amd64`/`x86_64` and `arm64`/`aarch64`:
+
+- `agore-skill_0.4.2_linux_amd64.tar.gz`
+- `agore-eval_0.2.1_Linux_x86_64.tar.gz` (GoReleaser default naming)
+- `agore-skill_0.4.2_Darwin_arm64.tar.gz`
+- `agore-skill_0.4.2_Windows_x86_64.zip`
+
+`.tar.gz`/`.tgz` and `.zip` archives are supported. Every release download is verified against the release's `checksums.txt` before extraction. If `checksums.txt` is missing, the archive entry is missing, or the SHA-256 differs, the action fails closed and never extracts the archive.
+
+## Installation layout and `PATH`
+
+`agore` is installed into the runner tool cache via `@actions/tool-cache` and its directory is added to `PATH`.
+
+Plugins are installed into the managed Agore layout, and each version directory is also added to `PATH` so both plugin styles work:
+
+| Platform | Layout |
+| --- | --- |
+| Unix | `${XDG_DATA_HOME:-~/.local/share}/agore/plugins/<name>/<version>/agore-<name>` |
+| Windows | `%LOCALAPPDATA%\agore\plugins\<name>\<version>\agore-<name>.exe` |
+
+This means both forms work in later `run:` steps:
+
+```yaml
+- run: agore skill lint --strict
+- run: agore-skill lint --strict
+- run: agore eval eval eval.yaml
+- run: agore-eval eval eval.yaml
+```
+
+The action does not define custom `AGORE_*` environment variables. It uses the standard `GITHUB_TOKEN` input, `PATH` via `core.addPath`, and standard XDG / OS data directories.
+
+## Caching
+
+When `cache: true`:
+
+- All plugin versions are resolved first with fast Releases API calls.
+- The deterministic plugin cache key is `setup-agore-v1-${platform}-${arch}-${sorted name@exactVersion pairs}`, for example `setup-agore-v1-linux-x64-eval@0.2.1_skill@0.4.2`.
+- `@actions/cache` restores the managed plugin directories. On a miss, all plugins are downloaded, verified, and extracted in parallel with `Promise.all`, then saved to the cache.
+- `cache-hit` reflects whether the plugin cache was restored (`true`) or plugins were downloaded (`false`).
+- The resolved `agore` CLI version is also cached under its own versioned key and reused across jobs when the runner tool cache does not already have it.
+
+## Problem matcher
+
+With `problem-matcher: true` (the default), the action registers `matchers/agore-skill.json`, which turns `agore skill lint` diagnostic lines into workflow annotations:
+
+```text
+<file>:<line>:<col>: <severity> <CODE>: <message>
+<file>:<line>: <severity> <CODE>: <message>
+```
+
+For example, `SKILL.md:12:5: error SPEC-001: bad frontmatter` becomes an error annotation on `SKILL.md` at line 12, column 5, with code `SPEC-001`. The action's `post` script emits `::remove-matcher owner=agore-skill::` to clean up at the end of the job.
+
+## Example: `agore skill` CI
+
+```yaml
+name: Skill CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: agore-dev/setup-agore@v1
+        with:
+          version: "0.2"
+          plugins: skill
+
+      - name: Inspect changed skills
+        if: github.event_name == 'pull_request'
+        run: agore skill inspect --changed
+
+      - name: Lint changed skills
+        if: github.event_name == 'pull_request'
+        run: agore skill lint --changed --strict
+
+      - name: Lint all skills
+        if: github.event_name == 'push'
+        run: agore skill lint --strict
+```
+
+The bundled problem matcher annotates lint errors and warnings directly on the pull request diff.
+
+## Example: `agore eval` secure PR reporting (two workflows)
+
+Evaluating a pull request often requires running untrusted PR code. Keep that workflow read-only and without secrets, upload its results as an artifact, and let a separate `workflow_run` workflow running from the default branch post checks and PR comments with write permissions.
+
+### 1. Pull request workflow (untrusted, read-only)
+
+```yaml
+# .github/workflows/agore-eval.yml
+name: agore-eval
+
+on: pull_request
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: agore-dev/setup-agore@v1
+        with:
+          version: latest
+          plugins: eval@0.2
+
+      - name: Inspect
+        continue-on-error: true
+        run: agore eval inspect eval.yaml --format sarif -o agore-eval.sarif
+
+      - name: Upload SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: agore-eval.sarif
+
+      - name: Evaluate
+        run: agore eval eval eval.yaml --out runs --quiet
+
+      - name: Upload run artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: agore-eval-report
+          path: runs/
+          retention-days: 7
+```
+
+### 2. Reporting workflow (trusted, default branch, write permissions)
+
+```yaml
+# .github/workflows/agore-eval-report.yml
+name: agore-eval report
+
+on:
+  workflow_run:
+    workflows: ["agore-eval"]
+    types: [completed]
+
+permissions:
+  contents: read
+  checks: write
+  pull-requests: write
+
+concurrency:
+  group: agore-eval-report-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: agore-eval-report
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: artifact/runs
+
+      - uses: agore-dev/setup-agore@v1
+        with:
+          version: latest
+          plugins: eval@0.2
+
+      - name: Gate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: agore eval ci gate --runs-dir artifact/runs --policy .agore/gate.yaml
+
+      - name: Comment
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: agore eval ci comment --runs-dir artifact/runs
+```
+
+The PR workflow never receives write permissions or secrets. The `workflow_run` workflow checks out the trusted default branch, downloads the artifact produced by the PR run, and uses `GITHUB_TOKEN` only for the Agore gate check and PR comment.
+
+## Development
+
+Requires Node.js 24 and npm.
+
+```bash
+npm ci
+npm run lint        # ESLint
+npm run typecheck   # tsc --noEmit
+npm test            # Vitest unit tests
+npm run build       # bundles dist/index.js and dist/post.js with esbuild
+npm run check       # verifies committed dist/ matches a fresh build
+npm run all         # lint + typecheck + test + check
+```
+
+`dist/index.js` and `dist/post.js` are committed because GitHub Actions executes the bundled files directly. CI fails if `npm run build` produces a diff in `dist/`.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

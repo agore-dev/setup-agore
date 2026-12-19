@@ -1,0 +1,33 @@
+{
+  "problemMatcher": [
+    {
+      "owner": "agore-skill",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^(.+?):(\\d+)(?::(\\d+))?:\\s+(error|warning|info|note)\\s+([A-Za-z][A-Za-z0-9_]*-\\d+):\\s+(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "code": 5,
+          "message": 6
+        }
+      ]
+    },
+    {
+      "owner": "agore-skill",
+      "severity": "error",
+      "pattern": [
+        {
+          "regexp": "^(.+?):(\\d+)(?::(\\d+))?:\\s+(error|warning|info|note):\\s+(.+)$",
+          "file": 1,
+          "line": 2,
+          "column": 3,
+          "severity": 4,
+          "message": 5
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,53 @@
+name: Setup Agore
+description: Install the Agore CLI and plugins with SHA-256 verification, caching, and a problem matcher for agore skill lint.
+author: agore-dev
+branding:
+  icon: package
+  color: blue
+
+inputs:
+  version:
+    description: >-
+      Version of the agore CLI to install. Accepts "latest", "<major>",
+      "<major>.<minor>", or an exact version, with or without a leading "v".
+    required: false
+    default: latest
+  plugins:
+    description: >-
+      Comma-separated or multiline list of plugins to install (for example
+      "skill,eval" or one plugin per line such as "skill" and "eval@0.2").
+      Supports leading "- " list markers and "#" comments. Use "none" to
+      install only agore. When empty, plugins listed under "plugins:" in
+      agore.yaml are installed.
+    required: false
+    default: ''
+  config:
+    description: Path to agore.yaml used for plugin fallback and version pinning.
+    required: false
+    default: agore.yaml
+  github-token:
+    description: GitHub token used for GitHub Releases API requests to avoid rate limits.
+    required: false
+    default: ${{ github.token }}
+  cache:
+    description: Cache downloaded agore and plugin binaries using @actions/cache.
+    required: false
+    default: 'true'
+  problem-matcher:
+    description: Register the bundled problem matcher for agore skill lint diagnostics.
+    required: false
+    default: 'true'
+
+outputs:
+  version:
+    description: Resolved exact agore version installed, without a leading "v".
+  plugins:
+    description: JSON object mapping each installed plugin to its exact resolved version.
+  cache-hit:
+    description: '"true" when the plugin cache was restored, otherwise "false".'
+
+runs:
+  using: node24
+  main: dist/index.js
+  post: dist/post.js
+  post-if: always()
