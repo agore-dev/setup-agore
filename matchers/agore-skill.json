@@ -1,7 +1,7 @@
 {
   "problemMatcher": [
     {
-      "owner": "agore-skill",
+      "owner": "agore-skill-coded",
       "severity": "error",
       "pattern": [
         {
@@ -16,7 +16,7 @@
       ]
     },
     {
-      "owner": "agore-skill",
+      "owner": "agore-skill-plain",
       "severity": "error",
       "pattern": [
         {
@@ -30,7 +30,7 @@
       ]
     },
     {
-      "owner": "agore-skill",
+      "owner": "agore-skill-table",
       "severity": "error",
       "pattern": [
         {

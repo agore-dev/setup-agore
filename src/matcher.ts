@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-export const PROBLEM_MATCHER_OWNER = 'agore-skill';
+export const PROBLEM_MATCHER_OWNERS = ['agore-skill-coded', 'agore-skill-plain', 'agore-skill-table'] as const;
 
 export function getMatcherPath(): string {
   const here = path.dirname(fileURLToPath(import.meta.url));
@@ -25,6 +25,8 @@ export function addProblemMatcher(matcherPath: string = getMatcherPath()): strin
   return matcherPath;
 }
 
-export function removeProblemMatcher(owner: string = PROBLEM_MATCHER_OWNER): void {
-  process.stdout.write(`::remove-matcher owner=${owner}::\n`);
+export function removeProblemMatcher(owners: readonly string[] = PROBLEM_MATCHER_OWNERS): void {
+  for (const owner of owners) {
+    process.stdout.write(`::remove-matcher owner=${owner}::\n`);
+  }
 }

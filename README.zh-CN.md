@@ -206,7 +206,7 @@ Action 不定义自定义的 `AGORE_*` 环境变量，只使用标准的 `GITHUB
 
 表格行包含 `Skill`、`Rule`、`Severity`、`File` 和 `Message` 五列。例如包含 `demo-skill`、`SPEC-001`、`Error`、`skills/demo-skill/SKILL.md` 和 `missing description` 的一行，会在 `skills/demo-skill/SKILL.md` 上生成规则代码为 `SPEC-001`、消息为 `missing description` 的错误注解。表格行不包含行号，因此生成文件级注解。
 
-Action 的 `post` 脚本会输出 `::remove-matcher owner=agore-skill::`，在作业结束时清理匹配器。
+匹配器定义使用互不重复的 owner（`agore-skill-coded`、`agore-skill-plain` 和 `agore-skill-table`）。Action 的 `post` 脚本会逐一输出 `::remove-matcher owner=<name>::`，在作业结束时清理全部匹配器。
 
 ## 示例：`agore skill` CI
 
