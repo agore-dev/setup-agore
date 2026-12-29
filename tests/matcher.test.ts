@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getMatcherPath } from '../src/matcher';
+import { getMatcherPath, PROBLEM_MATCHER_OWNERS, removeProblemMatcher } from '../src/matcher';
 
 interface MatcherPattern {
   regexp: string;
@@ -48,15 +48,33 @@ describe('agore-skill problem matcher', () => {
     expect(Array.isArray(matcherJson.problemMatcher)).toBe(true);
     expect(matcherJson.problemMatcher.length).toBeGreaterThan(0);
     for (const matcher of matcherJson.problemMatcher) {
-      expect(matcher.owner).toBe('agore-skill');
+      expect(PROBLEM_MATCHER_OWNERS).toContain(matcher.owner);
       expect(matcher.pattern.length).toBeGreaterThan(0);
     }
     expect(getMatcherPath()).toBe(fs.realpathSync(matcherPath));
   });
 
+  it('uses unique matcher owners that match PROBLEM_MATCHER_OWNERS', () => {
+    const owners = matcherJson.problemMatcher.map((matcher) => matcher.owner);
+    expect(new Set(owners).size).toBe(owners.length);
+    expect(owners).toEqual([...PROBLEM_MATCHER_OWNERS]);
+  });
+
+  it('removes every registered matcher owner in the post step', () => {
+    const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    try {
+      removeProblemMatcher();
+      expect(write.mock.calls.map(([chunk]) => String(chunk))).toEqual(
+        PROBLEM_MATCHER_OWNERS.map((owner) => `::remove-matcher owner=${owner}::\n`),
+      );
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('matches <file>:<line>:<col>: <severity> <CODE>: <message>', () => {
     expect(matchLine('SKILL.md:12:5: error SPEC-001: bad frontmatter')).toEqual({
-      owner: 'agore-skill',
+      owner: 'agore-skill-coded',
       file: 'SKILL.md',
       line: '12',
       column: '5',
@@ -68,7 +86,7 @@ describe('agore-skill problem matcher', () => {
 
   it('matches file:line diagnostics without a column', () => {
     expect(matchLine('skills/demo/SKILL.md:3: warning TRIG-001: short description')).toEqual({
-      owner: 'agore-skill',
+      owner: 'agore-skill-coded',
       file: 'skills/demo/SKILL.md',
       line: '3',
       column: undefined,
@@ -80,7 +98,7 @@ describe('agore-skill problem matcher', () => {
 
   it('matches diagnostics without a rule code', () => {
     expect(matchLine('SKILL.md:7: error: generic failure')).toEqual({
-      owner: 'agore-skill',
+      owner: 'agore-skill-plain',
       file: 'SKILL.md',
       line: '7',
       column: undefined,
@@ -98,7 +116,7 @@ describe('agore-skill problem matcher', () => {
       ' '.repeat(40) +
       '\u2502';
     expect(matchLine(row)).toEqual({
-      owner: 'agore-skill',
+      owner: 'agore-skill-table',
       file: 'skills/demo-skill/SKILL.md',
       line: undefined,
       column: undefined,
@@ -111,7 +129,7 @@ describe('agore-skill problem matcher', () => {
   it('matches table rows with optional spaces around cells', () => {
     const row = '\u2502 demo-skill \u2502 SPEC-001 \u2502 Error \u2502 skills/demo-skill/SKILL.md \u2502 missing description \u2502';
     expect(matchLine(row)).toEqual({
-      owner: 'agore-skill',
+      owner: 'agore-skill-table',
       file: 'skills/demo-skill/SKILL.md',
       line: undefined,
       column: undefined,
@@ -123,7 +141,7 @@ describe('agore-skill problem matcher', () => {
     const warningRow =
       '\u2502demo-skill\u2502TRIG-001\u2502Warning \u2502SKILL.md\u2502description should clearly state trigger conditions\u2502';
     expect(matchLine(warningRow)).toEqual({
-      owner: 'agore-skill',
+      owner: 'agore-skill-table',
       file: 'SKILL.md',
       line: undefined,
       column: undefined,

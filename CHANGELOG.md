@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-29
+
+### Fixed
+
+- Problem matcher definitions now use unique owners (`agore-skill-coded`, `agore-skill-plain`, and `agore-skill-table`), fixing `::add-matcher::` registration failures caused by duplicate owners, and the post step removes all three.
+
 ## [0.1.0] - 2026-12-19
 
 ### Added

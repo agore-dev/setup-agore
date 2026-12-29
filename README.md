@@ -206,7 +206,7 @@ For example, `SKILL.md:12:5: error SPEC-001: bad frontmatter` becomes an error a
 
 Table rows use the columns `Skill`, `Rule`, `Severity`, `File`, and `Message`. For example, a row containing `demo-skill`, `SPEC-001`, `Error`, `skills/demo-skill/SKILL.md`, and `missing description` becomes an error annotation on `skills/demo-skill/SKILL.md` with code `SPEC-001` and message `missing description`. Table rows do not carry a line number, so they produce file-level annotations.
 
-The action's `post` script emits `::remove-matcher owner=agore-skill::` to clean up at the end of the job.
+The matcher definitions use unique owners (`agore-skill-coded`, `agore-skill-plain`, and `agore-skill-table`). The action's `post` script emits `::remove-matcher owner=<name>::` for each of them to clean up at the end of the job.
 
 ## Example: `agore skill` CI
 

@@ -19639,10 +19639,12 @@ function warning(message, properties = {}) {
 }
 
 // src/matcher.ts
-var PROBLEM_MATCHER_OWNER = "agore-skill";
-function removeProblemMatcher(owner = PROBLEM_MATCHER_OWNER) {
-  process.stdout.write(`::remove-matcher owner=${owner}::
+var PROBLEM_MATCHER_OWNERS = ["agore-skill-coded", "agore-skill-plain", "agore-skill-table"];
+function removeProblemMatcher(owners = PROBLEM_MATCHER_OWNERS) {
+  for (const owner of owners) {
+    process.stdout.write(`::remove-matcher owner=${owner}::
 `);
+  }
 }
 
 // src/post.ts
